@@ -5,7 +5,12 @@ from datetime import datetime
 import database as db
 import ml_model as ml
 import pdf_generator as pdf_gen
-import telegram_bot as tb
+
+try:
+    import telegram_bot as tb
+    HAS_TELEGRAM = True
+except ImportError:
+    HAS_TELEGRAM = False
 
 def tampilkan_dashboard():
     # ==========================================
@@ -53,17 +58,7 @@ def tampilkan_dashboard():
             st.session_state[f"param_v{idx}"] = val
 
     # ==========================================
-    # 3. SIDEBAR (NAVIGASI & INFO AKUN)
-    # ==========================================
-    with st.sidebar:
-        st.markdown("<h1 style='text-align: center; font-size: 50px; margin-bottom: -10px;'>⚙️</h1>", unsafe_allow_html=True)
-        st.markdown("<h2 style='text-align: center; color: #2575fc;'>klasifikasi Panel</h2>", unsafe_allow_html=True)
-        st.markdown("---")
-        st.info(f"👤 **Pengguna Aktif:**\n\n{st.session_state['nama_lengkap']}")
-        st.write("")
-
-    # ==========================================
-    # 4. KONTEN UTAMA
+    # 3. KONTEN UTAMA
     # ==========================================
     st.markdown("""
     <div class="dashboard-header">
@@ -71,14 +66,13 @@ def tampilkan_dashboard():
         <p style='margin: 5px 0 0 0; font-size: 1.1rem; opacity: 0.9;'>Evaluasi Tingkat Kecanduan Gawai Berbasis Machine Learning</p>
     </div>
     """, unsafe_allow_html=True)
-    
+
     tab_analisis, tab_histori = st.tabs(["📋 Form Klasifikasi Baru", "📈 Histori & Laporan PDF"])
 
     # ------------------------------------------
     # TAB 1: FORM PENGISIAN & HASIL PREDIKSI
     # ------------------------------------------
     with tab_analisis:
-        # Tombol Muat Sampel Data Uji (X_test) untuk memudahkan pengujian 3 kategori
         st.caption("🧪 **Simulasi Cepat Data Uji (20% Testing Set):** Klik tombol di bawah untuk mengisi otomatis 17 parameter dari sampel data uji nyata, atau atur nilai secara manual pada formulir.")
         b1, b2, b3 = st.columns(3)
         if b1.button("🟢 Muat Sampel Uji: Rendah", use_container_width=True) and 'Rendah' in contoh_uji:
@@ -97,9 +91,11 @@ def tampilkan_dashboard():
         with st.form("form_prediksi"):
             st.markdown("### 📊 Parameter Kognitif & Perilaku")
             st.caption("Lengkapi 17 parameter di bawah ini. Algoritma K-NN akan menambang pola perilaku berdasarkan masukan ini.")
-            
+
+            nama_pengguna = st.text_input("Nama / Inisial Anda (Opsional untuk Laporan PDF)", value="Pengguna Umum")
+
             col1, col2, col3 = st.columns(3)
-            
+
             # Kategori 1
             with col1:
                 st.markdown("<h5 class='sub-kategori'>🕒 Kebiasaan Dasar & Akademik</h5>", unsafe_allow_html=True)
@@ -109,17 +105,17 @@ def tampilkan_dashboard():
                 v4 = st.slider("4. Kualitas Interaksi Sosial", 1, 10, key="param_v4", help="1 = Sangat Buruk, 10 = Sangat Baik")
                 v5 = st.number_input("5. Olahraga (Jam/Hari)", 0.0, 10.0, key="param_v5")
                 v6 = st.slider("6. Tingkat Kecemasan", 1, 10, key="param_v6")
-                
+
             # Kategori 2
             with col2:
                 st.markdown("<h5 class='sub-kategori'>🧠 Psikologis & Pengawasan</h5>", unsafe_allow_html=True)
                 v7 = st.slider("7. Tingkat Depresi", 1, 10, key="param_v7")
                 v8 = st.slider("8. Kepercayaan Diri", 1, 10, key="param_v8")
-                v9 = st.selectbox("9. Kontrol/Pengawasan Ortu", [0, 1], key="param_v9", format_func=lambda x: "Ya, Diawasi (1)" if x==1 else "Tidak Bebas (0)")
+                v9 = st.selectbox("9. Kontrol/Pengawasan Ortu", [0, 1], key="param_v9", format_func=lambda x: "Ya, Diawasi (1)" if x == 1 else "Tidak Bebas (0)")
                 v10 = st.number_input("10. Layar Sebelum Tidur (Jam)", 0.0, 5.0, key="param_v10")
                 v11 = st.number_input("11. Cek HP (Kali/Hari)", 0, 500, key="param_v11")
                 v12 = st.number_input("12. Jumlah Aplikasi Aktif", 1, 50, key="param_v12")
-                
+
             # Kategori 3
             with col3:
                 st.markdown("<h5 class='sub-kategori'>📱 Spesifikasi Waktu Penggunaan</h5>", unsafe_allow_html=True)
@@ -133,22 +129,32 @@ def tampilkan_dashboard():
             submit_prediksi = st.form_submit_button("🚀 EKSEKUSI KLASIFIKASI ALGORITMA", use_container_width=True)
 
         if submit_prediksi:
+            nama_aktif = nama_pengguna.strip() if nama_pengguna.strip() else "Pengguna Umum"
+            st.session_state['nama_aktif'] = nama_aktif
+
             with st.spinner("Mesin sedang menganalisis pola perilaku menggunakan K-Nearest Neighbor..."):
                 input_mentah = np.array([[v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17]])
                 input_ternormalisasi = scaler.transform(input_mentah)
                 prediksi_knn = knn.predict(input_ternormalisasi)[0]
-                
+
                 waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 parameter_tuple = (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17)
-                db.save_prediction(st.session_state['id_akun'], prediksi_knn, "-", waktu, parameter_tuple)
-                status_telegram = tb.kirim_notifikasi(st.session_state['nama_lengkap'], prediksi_knn, "-")
-                
+                db.save_prediction(1, prediksi_knn, "-", waktu, parameter_tuple)
+
+                status_telegram = False
+                if HAS_TELEGRAM:
+                    try:
+                        status_telegram = tb.kirim_notifikasi(nama_aktif, prediksi_knn, "-")
+                    except Exception:
+                        status_telegram = False
+
             st.success("✅ Proses Analisis Selesai! Data rekam jejak berhasil disimpan.")
-            
-            if status_telegram:
-                st.toast("📲 Laporan sukses disiarkan ke bot Telegram Anda!", icon="✅")
-            else:
-                st.toast("Gagal mem-broadcast ke Telegram. Periksa koneksi atau Token Bot.", icon="⚠️")
+
+            if HAS_TELEGRAM:
+                if status_telegram:
+                    st.toast("📲 Laporan sukses disiarkan ke bot Telegram Anda!", icon="✅")
+                else:
+                    st.toast("Gagal mem-broadcast ke Telegram. Periksa koneksi atau Token Bot.", icon="⚠️")
 
             st.markdown("### 🎯 Hasil Diagnosis Sistem")
             st.markdown(f"""
@@ -165,26 +171,27 @@ def tampilkan_dashboard():
     with tab_histori:
         st.markdown("### 🗄️ Catatan Riwayat Analisis")
         st.write("Tabel ini melampirkan seluruh riwayat diagnosis K-NN Anda yang diekstraksi secara *real-time* dari basis data SQLite.")
-        
-        df_history = db.get_user_history(st.session_state['id_akun'])
-        
+
+        df_history = db.get_user_history(1)
+
         if not df_history.empty:
             df_tampil = df_history[['tanggal', 'hasil_knn']]
             st.dataframe(df_tampil, use_container_width=True, hide_index=True)
-            
+
             st.markdown("---")
             st.markdown("#### 📥 Ekspor Laporan Akademis")
             st.write("Unduh laporan rekam jejak dalam format PDF (*Portable Document Format*).")
-            
-            file_pdf = pdf_gen.export_to_pdf(df_tampil, st.session_state['nama_lengkap'])
-            
+
+            nama_cetak = st.session_state.get('nama_aktif', 'Pengguna Umum')
+            file_pdf = pdf_gen.export_to_pdf(df_tampil, nama_cetak)
+
             with open(file_pdf, "rb") as file:
                 st.download_button(
-                    label="📄 UNDUH DOKUMEN PDF (RESMI)", 
-                    data=file, 
-                    file_name=f"Riwayat_{st.session_state['username']}.pdf", 
+                    label="📄 UNDUH DOKUMEN PDF (RESMI)",
+                    data=file,
+                    file_name="Riwayat_Diagnosis_KNN.pdf",
                     mime="application/pdf",
                     type="primary"
                 )
         else:
-            st.info("Belum ada riwayat analisis untuk akun ini. Silakan jalankan eksekusi algoritma di tab sebelah terlebih dahulu.")
+            st.info("Belum ada riwayat analisis. Silakan jalankan eksekusi algoritma di tab sebelah terlebih dahulu.")
