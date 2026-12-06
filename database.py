@@ -10,7 +10,6 @@ def init_db():
     conn = connect_db()
     c = conn.cursor()
 
-    # 1. Tabel AKUN_PENGGUNA
     c.execute('''
         CREATE TABLE IF NOT EXISTS AKUN_PENGGUNA (
             id_akun INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -19,7 +18,6 @@ def init_db():
         )
     ''')
 
-    # 2. Tabel PROFIL_RESPONDEN
     c.execute('''
         CREATE TABLE IF NOT EXISTS PROFIL_RESPONDEN (
             id_profil INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,7 +29,6 @@ def init_db():
         )
     ''')
 
-    # 3. Tabel RIWAYAT_KLASIFIKASI
     c.execute('''
         CREATE TABLE IF NOT EXISTS RIWAYAT_KLASIFIKASI (
             id_riwayat INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,7 +40,6 @@ def init_db():
         )
     ''')
 
-    # 4. Tabel DETAIL_PARAMETER
     c.execute('''
         CREATE TABLE IF NOT EXISTS DETAIL_PARAMETER (
             id_detail INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,7 +54,6 @@ def init_db():
         )
     ''')
 
-    # Buat akun default ID=1 jika belum ada agar foreign key tetap valid
     c.execute("SELECT id_akun FROM AKUN_PENGGUNA WHERE id_akun = 1")
     if not c.fetchone():
         c.execute("INSERT INTO AKUN_PENGGUNA (id_akun, username, password) VALUES (1, 'publik', 'publik')")
@@ -67,7 +62,7 @@ def init_db():
     conn.commit()
     conn.close()
 
-def save_prediction(knn_res, nb_res, waktu, parameter_tuple, id_akun=1):
+def save_prediction(id_akun, knn_res, nb_res, waktu, parameter_tuple):
     conn = connect_db()
     c = conn.cursor()
     c.execute(
